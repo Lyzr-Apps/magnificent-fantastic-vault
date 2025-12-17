@@ -54,7 +54,53 @@ interface ModelCost {
 }
 
 interface CalculationResult {
-  status: string
+  success?: boolean
+  status?: string
+  response?: {
+    architecture?: {
+      recommended_agent_pattern?: string
+      justification?: string
+      pattern?: string
+    }
+    components?: {
+      agents?: number
+      knowledge_bases?: number
+      tools_integrated?: number
+      rai_sessions?: number
+      memory_requirements?: string
+    }
+    cost_breakdown?: {
+      fixed_creation_costs?: {
+        agent_creation?: string
+        knowledge_base_creation?: string
+      }
+      per_use_costs?: {
+        per_query?: string
+        per_kb_retrieval?: string
+      }
+      model_specific_costs?: {
+        model?: string
+        token_assumptions?: {
+          input_tokens_per_turn?: number
+          output_tokens_per_turn?: number
+          conversation_turns?: number
+          tokens_per_query_total?: number
+        }
+        pricing?: string
+        calculation?: string
+      }
+      monthly_estimate?: {
+        per_query_cost?: string
+        per_kb_retrieval_cost?: string
+        model_token_cost?: string
+        subtotal_monthly?: string
+        total_fixed_costs?: string
+        first_month_total?: string
+        subsequent_months_total?: string
+      }
+    }
+    cost_optimization_recommendations?: string[]
+  }
   result?: {
     architecture?: {
       pattern?: string
@@ -150,7 +196,14 @@ export default function HomePage() {
       const data = await response.json()
 
       if (data.success && data.response) {
-        setResult(data.response)
+        // Transform the agent response to our UI format
+        const agentResponse = data.response
+        const transformedResult: CalculationResult = {
+          success: true,
+          response: agentResponse,
+          message: agentResponse.architecture?.justification || 'Credit estimate calculated',
+        }
+        setResult(transformedResult)
         setIsResultsOpen(true)
       } else {
         setError(data.error || 'Failed to calculate credits')
@@ -164,51 +217,93 @@ export default function HomePage() {
   }
 
   const handleDownloadPDF = () => {
-    // Create a simple text-based representation since we're not using a PDF library
-    if (!result?.result) return
+    // Create a simple text-based representation
+    if (!result?.response) return
 
-    const breakdown = result.result.costs?.breakdown || []
-    const models = result.result.costs?.models || []
-    const totalMonthly = result.result.costs?.monthly || 0
-    const creationCost = result.result.costs?.creation || 0
-
+    const agentResponse = result.response
     let content = 'LYZR CREDIT CALCULATOR ESTIMATE\n'
     content += '================================\n\n'
 
     // Architecture section
-    if (result.result.architecture) {
+    if (agentResponse.architecture) {
       content += 'ARCHITECTURE\n'
-      content += `Pattern: ${result.result.architecture.pattern}\n`
-      if (result.result.architecture.components) {
-        content += `Components: ${result.result.architecture.components.join(', ')}\n`
+      content += `Pattern: ${agentResponse.architecture.recommended_agent_pattern || agentResponse.architecture.pattern}\n`
+      if (agentResponse.architecture.justification) {
+        content += `Justification: ${agentResponse.architecture.justification}\n`
       }
       content += '\n'
     }
 
-    // Cost breakdown
-    content += 'COST BREAKDOWN\n'
-    content += 'Component | Quantity | Unit Price | Subtotal\n'
-    content += '-------------------------------------------\n'
-    breakdown.forEach((item) => {
-      content += `${item.component} | ${item.quantity} | $${item.unitPrice.toFixed(4)} | $${item.subtotal.toFixed(2)}\n`
-    })
-    content += '\n'
-
-    // Model costs
-    if (models.length > 0) {
-      content += 'MODEL COSTS\n'
-      content += 'Model | Input Tokens | Output Tokens | Total\n'
-      content += '----------------------------------------------\n'
-      models.forEach((model) => {
-        content += `${model.model} | ${model.inputTokens} | ${model.outputTokens} | $${model.totalCost.toFixed(2)}\n`
-      })
+    // Components section
+    if (agentResponse.components) {
+      content += 'COMPONENTS\n'
+      content += `Agents: ${agentResponse.components.agents}\n`
+      content += `Knowledge Bases: ${agentResponse.components.knowledge_bases}\n`
+      content += `Tools Integrated: ${agentResponse.components.tools_integrated}\n`
+      content += `RAI Sessions: ${agentResponse.components.rai_sessions}\n`
+      content += `Memory Requirements: ${agentResponse.components.memory_requirements}\n`
       content += '\n'
     }
 
-    // Summary
-    content += 'SUMMARY\n'
-    content += `Creation Cost: $${creationCost.toFixed(2)}\n`
-    content += `Monthly Estimate: $${totalMonthly.toFixed(2)}\n`
+    // Cost breakdown
+    if (agentResponse.cost_breakdown) {
+      content += 'COST BREAKDOWN\n'
+      const cb = agentResponse.cost_breakdown
+
+      if (cb.fixed_creation_costs) {
+        content += '\nFixed Creation Costs:\n'
+        if (cb.fixed_creation_costs.agent_creation) {
+          content += `  Agent Creation: ${cb.fixed_creation_costs.agent_creation}\n`
+        }
+        if (cb.fixed_creation_costs.knowledge_base_creation) {
+          content += `  Knowledge Base Creation: ${cb.fixed_creation_costs.knowledge_base_creation}\n`
+        }
+      }
+
+      if (cb.per_use_costs) {
+        content += '\nPer-Use Costs:\n'
+        if (cb.per_use_costs.per_query) {
+          content += `  Per Query: ${cb.per_use_costs.per_query}\n`
+        }
+        if (cb.per_use_costs.per_kb_retrieval) {
+          content += `  Per KB Retrieval: ${cb.per_use_costs.per_kb_retrieval}\n`
+        }
+      }
+
+      if (cb.model_specific_costs) {
+        content += '\nModel-Specific Costs:\n'
+        content += `  Model: ${cb.model_specific_costs.model}\n`
+        if (cb.model_specific_costs.token_assumptions) {
+          const ta = cb.model_specific_costs.token_assumptions
+          content += `  Tokens Per Query: ${ta.tokens_per_query_total}\n`
+          content += `  Input Tokens Per Turn: ${ta.input_tokens_per_turn}\n`
+          content += `  Output Tokens Per Turn: ${ta.output_tokens_per_turn}\n`
+        }
+        if (cb.model_specific_costs.pricing) {
+          content += `  Pricing: ${cb.model_specific_costs.pricing}\n`
+        }
+      }
+
+      if (cb.monthly_estimate) {
+        content += '\nMonthly Estimate:\n'
+        const me = cb.monthly_estimate
+        if (me.per_query_cost) content += `  Per Query Cost: ${me.per_query_cost}\n`
+        if (me.per_kb_retrieval_cost) content += `  Per KB Retrieval Cost: ${me.per_kb_retrieval_cost}\n`
+        if (me.model_token_cost) content += `  Model Token Cost: ${me.model_token_cost}\n`
+        if (me.subtotal_monthly) content += `  Monthly Subtotal: ${me.subtotal_monthly}\n`
+        if (me.total_fixed_costs) content += `  Total Fixed Costs: ${me.total_fixed_costs}\n`
+        if (me.first_month_total) content += `  First Month Total: ${me.first_month_total}\n`
+        if (me.subsequent_months_total) content += `  Subsequent Months Total: ${me.subsequent_months_total}\n`
+      }
+    }
+
+    // Recommendations
+    if (agentResponse.cost_optimization_recommendations && agentResponse.cost_optimization_recommendations.length > 0) {
+      content += '\nCOST OPTIMIZATION RECOMMENDATIONS\n'
+      agentResponse.cost_optimization_recommendations.forEach((rec, idx) => {
+        content += `${idx + 1}. ${rec}\n`
+      })
+    }
 
     // Download as text file
     const element = document.createElement('a')
@@ -422,123 +517,257 @@ export default function HomePage() {
               </div>
             </CardHeader>
 
-            {isResultsOpen && result.result && (
+            {isResultsOpen && result.response && (
               <CardContent className="space-y-6 pt-6">
                 {/* Architecture Section */}
-                {result.result.architecture && (
+                {result.response.architecture && (
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold text-[#1a1f36]">Architecture</h3>
                     <div className="grid grid-cols-1 gap-3">
                       <div className="p-4 bg-gradient-to-r from-[#3b82f6] to-[#1e40af] text-white rounded-lg">
-                        <p className="text-sm text-gray-100">Pattern</p>
+                        <p className="text-sm text-gray-100">Recommended Pattern</p>
                         <p className="text-base font-semibold">
-                          {result.result.architecture.pattern}
+                          {result.response.architecture.recommended_agent_pattern || result.response.architecture.pattern}
                         </p>
                       </div>
-                      {result.result.architecture.components &&
-                        result.result.architecture.components.length > 0 && (
-                          <div className="space-y-2">
-                            <p className="text-sm text-gray-600">Components</p>
-                            <div className="flex flex-wrap gap-2">
-                              {result.result.architecture.components.map((comp, idx) => (
-                                <Badge
-                                  key={idx}
-                                  variant="secondary"
-                                  className="bg-gray-100 text-[#1a1f36]"
-                                >
-                                  {comp}
-                                </Badge>
-                              ))}
+                      {result.response.architecture.justification && (
+                        <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                          <p className="text-sm text-gray-600 mb-2">Justification</p>
+                          <p className="text-sm text-[#1a1f36]">
+                            {result.response.architecture.justification}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <Separator />
+
+                {/* Components Section */}
+                {result.response.components && (
+                  <div className="space-y-4">
+                    <h3 className="text-lg font-semibold text-[#1a1f36]">Components</h3>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                        <p className="text-xs text-gray-600 mb-1">Agents</p>
+                        <p className="text-2xl font-bold text-[#3b82f6]">
+                          {result.response.components.agents || 0}
+                        </p>
+                      </div>
+                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                        <p className="text-xs text-gray-600 mb-1">Knowledge Bases</p>
+                        <p className="text-2xl font-bold text-[#3b82f6]">
+                          {result.response.components.knowledge_bases || 0}
+                        </p>
+                      </div>
+                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                        <p className="text-xs text-gray-600 mb-1">Tools</p>
+                        <p className="text-2xl font-bold text-[#3b82f6]">
+                          {result.response.components.tools_integrated || 0}
+                        </p>
+                      </div>
+                      <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                        <p className="text-xs text-gray-600 mb-1">RAI Sessions</p>
+                        <p className="text-2xl font-bold text-[#3b82f6]">
+                          {result.response.components.rai_sessions || 0}
+                        </p>
+                      </div>
+                      {result.response.components.memory_requirements && (
+                        <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg col-span-2">
+                          <p className="text-xs text-gray-600 mb-1">Memory</p>
+                          <p className="text-xs font-semibold text-[#1a1f36]">
+                            {result.response.components.memory_requirements}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <Separator />
+
+                {/* Cost Breakdown Section */}
+                {result.response.cost_breakdown && (
+                  <div className="space-y-4">
+                    <h3 className="text-lg font-semibold text-[#1a1f36]">Cost Breakdown</h3>
+
+                    {/* Fixed Creation Costs */}
+                    {result.response.cost_breakdown.fixed_creation_costs && (
+                      <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-2">
+                        <h4 className="font-semibold text-[#1a1f36] text-sm">Fixed Creation Costs</h4>
+                        {result.response.cost_breakdown.fixed_creation_costs.agent_creation && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-600">Agent Creation</span>
+                            <span className="font-semibold text-[#3b82f6]">
+                              {result.response.cost_breakdown.fixed_creation_costs.agent_creation}
+                            </span>
+                          </div>
+                        )}
+                        {result.response.cost_breakdown.fixed_creation_costs.knowledge_base_creation && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-600">Knowledge Base Creation</span>
+                            <span className="font-semibold text-[#3b82f6]">
+                              {result.response.cost_breakdown.fixed_creation_costs.knowledge_base_creation}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Per-Use Costs */}
+                    {result.response.cost_breakdown.per_use_costs && (
+                      <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-2">
+                        <h4 className="font-semibold text-[#1a1f36] text-sm">Per-Use Costs</h4>
+                        {result.response.cost_breakdown.per_use_costs.per_query && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-600">Per Query</span>
+                            <span className="font-semibold text-[#3b82f6]">
+                              {result.response.cost_breakdown.per_use_costs.per_query}
+                            </span>
+                          </div>
+                        )}
+                        {result.response.cost_breakdown.per_use_costs.per_kb_retrieval && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-600">Per KB Retrieval</span>
+                            <span className="font-semibold text-[#3b82f6]">
+                              {result.response.cost_breakdown.per_use_costs.per_kb_retrieval}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Model Specific Costs */}
+                    {result.response.cost_breakdown.model_specific_costs && (
+                      <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
+                        <div>
+                          <h4 className="font-semibold text-[#1a1f36] text-sm mb-2">Model-Specific Costs</h4>
+                          <div className="flex justify-between text-sm mb-2">
+                            <span className="text-gray-600">Model</span>
+                            <span className="font-semibold text-[#3b82f6]">
+                              {result.response.cost_breakdown.model_specific_costs.model}
+                            </span>
+                          </div>
+                        </div>
+
+                        {result.response.cost_breakdown.model_specific_costs.token_assumptions && (
+                          <div className="text-xs space-y-1 border-t border-gray-300 pt-2">
+                            <p className="text-gray-600">Token Assumptions:</p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <span className="text-gray-600">Input Tokens/Turn:</span>
+                                <p className="font-semibold text-[#1a1f36]">
+                                  {result.response.cost_breakdown.model_specific_costs.token_assumptions.input_tokens_per_turn}
+                                </p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Output Tokens/Turn:</span>
+                                <p className="font-semibold text-[#1a1f36]">
+                                  {result.response.cost_breakdown.model_specific_costs.token_assumptions.output_tokens_per_turn}
+                                </p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Turns:</span>
+                                <p className="font-semibold text-[#1a1f36]">
+                                  {result.response.cost_breakdown.model_specific_costs.token_assumptions.conversation_turns}
+                                </p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Total/Query:</span>
+                                <p className="font-semibold text-[#1a1f36]">
+                                  {result.response.cost_breakdown.model_specific_costs.token_assumptions.tokens_per_query_total}
+                                </p>
+                              </div>
                             </div>
                           </div>
                         )}
-                    </div>
+
+                        {result.response.cost_breakdown.model_specific_costs.calculation && (
+                          <div className="text-xs bg-white p-2 rounded border border-gray-300">
+                            <p className="text-gray-600 mb-1">Calculation:</p>
+                            <p className="text-[#1a1f36] font-mono">{result.response.cost_breakdown.model_specific_costs.calculation}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Monthly Estimate */}
+                    {result.response.cost_breakdown.monthly_estimate && (
+                      <div className="p-4 bg-blue-50 border-2 border-[#3b82f6] rounded-lg space-y-2">
+                        <h4 className="font-semibold text-[#1a1f36] text-sm mb-3">Monthly Estimate Summary</h4>
+                        <div className="space-y-2 text-sm">
+                          {result.response.cost_breakdown.monthly_estimate.per_query_cost && (
+                            <div className="flex justify-between">
+                              <span className="text-gray-700">Per Query Cost</span>
+                              <span className="font-semibold text-[#3b82f6]">
+                                {result.response.cost_breakdown.monthly_estimate.per_query_cost}
+                              </span>
+                            </div>
+                          )}
+                          {result.response.cost_breakdown.monthly_estimate.per_kb_retrieval_cost && (
+                            <div className="flex justify-between">
+                              <span className="text-gray-700">Per KB Retrieval Cost</span>
+                              <span className="font-semibold text-[#3b82f6]">
+                                {result.response.cost_breakdown.monthly_estimate.per_kb_retrieval_cost}
+                              </span>
+                            </div>
+                          )}
+                          {result.response.cost_breakdown.monthly_estimate.model_token_cost && (
+                            <div className="flex justify-between">
+                              <span className="text-gray-700">Model Token Cost</span>
+                              <span className="font-semibold text-[#3b82f6]">
+                                {result.response.cost_breakdown.monthly_estimate.model_token_cost}
+                              </span>
+                            </div>
+                          )}
+                          <Separator className="my-2" />
+                          {result.response.cost_breakdown.monthly_estimate.subtotal_monthly && (
+                            <div className="flex justify-between">
+                              <span className="text-gray-700 font-semibold">Monthly Subtotal</span>
+                              <span className="font-bold text-[#3b82f6] text-base">
+                                {result.response.cost_breakdown.monthly_estimate.subtotal_monthly}
+                              </span>
+                            </div>
+                          )}
+                          {result.response.cost_breakdown.monthly_estimate.total_fixed_costs && (
+                            <div className="flex justify-between text-xs text-gray-600">
+                              <span>Total Fixed Costs (One-time)</span>
+                              <span>{result.response.cost_breakdown.monthly_estimate.total_fixed_costs}</span>
+                            </div>
+                          )}
+                          {result.response.cost_breakdown.monthly_estimate.first_month_total && (
+                            <div className="flex justify-between border-t border-blue-200 pt-2">
+                              <span className="text-gray-700 font-semibold">First Month Total</span>
+                              <span className="font-bold text-[#3b82f6] text-base">
+                                {result.response.cost_breakdown.monthly_estimate.first_month_total}
+                              </span>
+                            </div>
+                          )}
+                          {result.response.cost_breakdown.monthly_estimate.subsequent_months_total && (
+                            <div className="flex justify-between">
+                              <span className="text-gray-700 font-semibold">Subsequent Months</span>
+                              <span className="font-bold text-[#3b82f6] text-base">
+                                {result.response.cost_breakdown.monthly_estimate.subsequent_months_total}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 <Separator />
 
-                {/* Cost Breakdown Table */}
-                {result.result.costs?.breakdown && result.result.costs.breakdown.length > 0 && (
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold text-[#1a1f36]">Cost Breakdown</h3>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b-2 border-gray-300 bg-gray-50">
-                            <th className="px-4 py-2 text-left font-semibold text-[#1a1f36]">
-                              Component
-                            </th>
-                            <th className="px-4 py-2 text-right font-semibold text-[#1a1f36]">
-                              Quantity
-                            </th>
-                            <th className="px-4 py-2 text-right font-semibold text-[#1a1f36]">
-                              Unit Price
-                            </th>
-                            <th className="px-4 py-2 text-right font-semibold text-[#1a1f36]">
-                              Subtotal
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {result.result.costs.breakdown.map((item, idx) => (
-                            <tr
-                              key={idx}
-                              className={cn(
-                                'border-b border-gray-200',
-                                idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'
-                              )}
-                            >
-                              <td className="px-4 py-3 text-[#1a1f36]">{item.component}</td>
-                              <td className="px-4 py-3 text-right text-gray-700">
-                                {item.quantity.toLocaleString()}
-                              </td>
-                              <td className="px-4 py-3 text-right text-gray-700">
-                                ${item.unitPrice.toFixed(4)}
-                              </td>
-                              <td className="px-4 py-3 text-right font-semibold text-[#3b82f6]">
-                                ${item.subtotal.toFixed(2)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
-                <Separator />
-
-                {/* Model Costs Section */}
-                {result.result.costs?.models && result.result.costs.models.length > 0 && (
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold text-[#1a1f36]">Model Costs</h3>
-                    <div className="space-y-3">
-                      {result.result.costs.models.map((model, idx) => (
-                        <div
-                          key={idx}
-                          className="p-4 border border-gray-200 rounded-lg space-y-2"
-                        >
-                          <div className="flex items-center justify-between">
-                            <h4 className="font-semibold text-[#1a1f36]">{model.model}</h4>
-                            <Badge className="bg-[#3b82f6] text-white">
-                              ${model.totalCost.toFixed(2)}
-                            </Badge>
-                          </div>
-                          <div className="grid grid-cols-2 gap-3 text-sm">
-                            <div>
-                              <p className="text-gray-600">Input Tokens</p>
-                              <p className="font-semibold text-[#1a1f36]">
-                                {model.inputTokens.toLocaleString()} @ ${model.inputPrice.toFixed(4)}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-gray-600">Output Tokens</p>
-                              <p className="font-semibold text-[#1a1f36]">
-                                {model.outputTokens.toLocaleString()} @ ${model.outputPrice.toFixed(4)}
-                              </p>
-                            </div>
-                          </div>
+                {/* Cost Optimization Recommendations */}
+                {result.response.cost_optimization_recommendations && result.response.cost_optimization_recommendations.length > 0 && (
+                  <div className="space-y-3">
+                    <h3 className="text-lg font-semibold text-[#1a1f36]">Cost Optimization Recommendations</h3>
+                    <div className="space-y-2">
+                      {result.response.cost_optimization_recommendations.map((rec, idx) => (
+                        <div key={idx} className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                          <p className="text-sm text-amber-900">{rec}</p>
                         </div>
                       ))}
                     </div>
@@ -546,29 +775,6 @@ export default function HomePage() {
                 )}
 
                 <Separator />
-
-                {/* Total Estimate Card */}
-                {result.result.costs && (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="p-6 bg-gradient-to-br from-gray-50 to-gray-100 border-2 border-gray-200 rounded-lg">
-                        <p className="text-sm text-gray-600 mb-1">Creation Cost</p>
-                        <p className="text-3xl font-bold text-[#3b82f6]">
-                          ${result.result.costs.creation?.toFixed(2) || '0.00'}
-                        </p>
-                      </div>
-                      <div className="p-6 bg-gradient-to-br from-[#3b82f6] to-[#1e40af] rounded-lg shadow-lg border-2 border-[#2563eb]">
-                        <p className="text-sm text-gray-100 mb-1">Monthly Estimate</p>
-                        <p className="text-3xl font-bold text-white">
-                          ${result.result.costs.monthly?.toFixed(2) || '0.00'}
-                        </p>
-                        <p className="text-xs text-gray-200 mt-2">
-                          per month at {monthlyQueries[0].toLocaleString()} queries
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
 
                 {/* Export Button */}
                 <Button
